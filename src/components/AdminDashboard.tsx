@@ -6,6 +6,7 @@ import { CheckCircle2, ClipboardList, Edit3, FileText, Loader2, Trash2, WandSpar
 import AIAssistant from '@/components/AIAssistant';
 import CreatePinsButton from '@/components/CreatePinsButton';
 import ProductImage from '@/components/ProductImage';
+import { MINI_GYM_SLUG, miniGymEditorialText, setMiniGymEditorialText, setMiniGymMedia, splitMiniGymBody } from '@/lib/mini-home-gym';
 import { amazonAssociatesTag } from '@/lib/affiliate';
 
 type Category = { id: string; name: string };
@@ -382,7 +383,7 @@ export default function AdminDashboard() {
             <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-brand-gold">3. Blog Drafts</span><h2 className="mt-1 text-3xl font-serif">Drafts and publishing</h2>
             <div className="mt-5 space-y-3">{blogPosts.map((post) => <div key={post.id} className="rounded-sm border border-brand-blush p-4"><div className="flex items-start justify-between gap-4"><div><h3 className="font-serif text-lg">{post.title}</h3><p className="mt-1 text-xs text-brand-black/55">{post.isPublished ? 'Published' : 'Draft'} • {post.products?.map((p) => p.name).join(', ') || 'No connected products'}</p></div><div className="flex flex-wrap gap-2"><Link href={`/blog/${post.slug}${post.isPublished ? '' : '?preview=1'}`} target="_blank" rel="noopener noreferrer" className="btn-outline px-3 py-2 text-[10px]">Preview</Link><button onClick={() => editBlogPost(post as any)} className="btn-outline px-3 py-2 text-[10px]">Edit</button><button onClick={() => toggleBlogPost(post)} className="btn-primary px-3 py-2 text-[10px]">{post.isPublished ? 'Unpublish' : 'Publish'}</button><button onClick={() => deleteBlogPost(post.id)} className="btn-outline px-3 py-2 text-[10px]">Delete</button></div></div></div>)}</div>
 
-            {blogEditor.id && <form ref={blogEditorRef} onSubmit={saveBlogPost} className="mt-8 scroll-mt-6 grid gap-3 rounded-sm border-2 border-brand-gold bg-brand-cream/20 p-4 shadow-lg"><div><span className="text-[10px] font-bold uppercase tracking-[0.25em] text-brand-gold">Now editing</span><h3 className="mt-1 font-serif text-xl">{blogEditor.title}</h3></div><Input label="Title" required value={blogEditor.title} onChange={(value) => setBlogEditor({ ...blogEditor, title: value })} /><Input label="Slug" value={blogEditor.slug} onChange={(value) => setBlogEditor({ ...blogEditor, slug: value })} /><HeaderImageField value={blogEditor.featuredImage} onChange={(value) => setBlogEditor({ ...blogEditor, featuredImage: value })} /><Textarea label="Excerpt" value={blogEditor.excerpt} onChange={(value) => setBlogEditor({ ...blogEditor, excerpt: value })} /><Textarea label="Body/content" value={blogEditor.content} onChange={(value) => setBlogEditor({ ...blogEditor, content: value })} /><label className="space-y-1 text-xs font-bold uppercase tracking-widest text-brand-black/60">Connected products<select multiple value={blogEditor.productIds} onChange={(e) => setBlogEditor({ ...blogEditor, productIds: Array.from(e.target.selectedOptions).map((option) => option.value) })} className="min-h-32 w-full border border-brand-blush bg-white p-3 text-sm font-normal normal-case tracking-normal">{products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label><label className="flex items-center gap-3 text-xs font-bold uppercase tracking-widest"><input type="checkbox" checked={blogEditor.isPublished} onChange={(e) => setBlogEditor({ ...blogEditor, isPublished: e.target.checked })} className="h-4 w-4 accent-brand-gold" /> Published</label><div className="grid gap-2 md:grid-cols-2"><button type="button" onClick={() => setBlogEditor(emptyManualPost)} className="btn-outline py-3">Cancel</button><button disabled={busyAction === 'save-blog-post'} className="btn-primary py-3">Save Blog Post</button></div></form>}
+            {blogEditor.id && <form ref={blogEditorRef} onSubmit={saveBlogPost} className="mt-8 scroll-mt-6 grid gap-3 rounded-sm border-2 border-brand-gold bg-brand-cream/20 p-4 shadow-lg"><div><span className="text-[10px] font-bold uppercase tracking-[0.25em] text-brand-gold">Now editing</span><h3 className="mt-1 font-serif text-xl">{blogEditor.title}</h3></div><Input label="Title" required value={blogEditor.title} onChange={(value) => setBlogEditor({ ...blogEditor, title: value })} /><Input label="Slug" value={blogEditor.slug} onChange={(value) => setBlogEditor({ ...blogEditor, slug: value })} /><HeaderImageField value={blogEditor.featuredImage} onChange={(value) => setBlogEditor({ ...blogEditor, featuredImage: value })} /><Textarea label="Excerpt" value={blogEditor.excerpt} onChange={(value) => setBlogEditor({ ...blogEditor, excerpt: value })} /><Textarea label="Body/content" value={blogEditor.slug === MINI_GYM_SLUG ? miniGymEditorialText(blogEditor.content) : blogEditor.content} onChange={(value) => setBlogEditor((prev) => ({ ...prev, content: prev.slug === MINI_GYM_SLUG ? setMiniGymEditorialText(prev.content, value) : value }))} />{blogEditor.slug === MINI_GYM_SLUG && <MiniGymMediaFields content={blogEditor.content} onImport={(payload) => setBlogEditor((prev) => prev.slug === MINI_GYM_SLUG ? { ...prev, content: setMiniGymMedia(prev.content, payload) || prev.content } : prev)} />}<label className="space-y-1 text-xs font-bold uppercase tracking-widest text-brand-black/60">Connected products<select multiple value={blogEditor.productIds} onChange={(e) => setBlogEditor({ ...blogEditor, productIds: Array.from(e.target.selectedOptions).map((option) => option.value) })} className="min-h-32 w-full border border-brand-blush bg-white p-3 text-sm font-normal normal-case tracking-normal">{products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label><label className="flex items-center gap-3 text-xs font-bold uppercase tracking-widest"><input type="checkbox" checked={blogEditor.isPublished} onChange={(e) => setBlogEditor({ ...blogEditor, isPublished: e.target.checked })} className="h-4 w-4 accent-brand-gold" /> Published</label><div className="grid gap-2 md:grid-cols-2"><button type="button" onClick={() => setBlogEditor(emptyManualPost)} className="btn-outline py-3">Cancel</button><button disabled={busyAction === 'save-blog-post'} className="btn-primary py-3">Save Blog Post</button></div></form>}
             <form onSubmit={createManualPost} className="mt-8 grid gap-3"><h3 className="font-serif text-xl">Create manual post</h3><Input label="Title" required value={manualPost.title} onChange={(value) => setManualPost({ ...manualPost, title: value })} /><Input label="Slug" value={manualPost.slug} onChange={(value) => setManualPost({ ...manualPost, slug: value })} /><label className="space-y-1 text-xs font-bold uppercase tracking-widest text-brand-black/60">Category<select required value={manualPost.categoryId} onChange={(e) => setManualPost({ ...manualPost, categoryId: e.target.value })} className="w-full border border-brand-blush bg-white p-3 text-sm font-normal normal-case tracking-normal"><option value="">Choose category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><HeaderImageField value={manualPost.featuredImage} onChange={(value) => setManualPost({ ...manualPost, featuredImage: value })} /><Textarea label="Post content" value={manualPost.content} onChange={(value) => setManualPost({ ...manualPost, content: value })} /><button disabled={busyAction === 'manual-post'} className="btn-primary py-3">Save Manual Blog Draft</button></form>
           </div>
 
@@ -500,6 +501,33 @@ function HeaderImageField({ value, onChange }: { value: string; onChange: (value
       )}
     </div>
   );
+}
+
+
+function MiniGymMediaFields({ content, onImport }: { content: string; onImport: (payload: string) => void }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const media = useMemo(() => splitMiniGymBody(content), [content]);
+  async function importFile(file?: File) {
+    if (!file) return;
+    setError('');
+    setBusy(true);
+    try {
+      if (file.size > 2_500_000) throw new Error('Choose a media JSON under 2.5 MB.');
+      const payload = await file.text();
+      if (setMiniGymMedia(content, payload) === null) throw new Error('Invalid media bundle or unverified affiliate URL.');
+      onImport(payload);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to import.'); }
+    finally { setBusy(false); }
+  }
+  return <section className="space-y-3 rounded-sm border border-brand-blush bg-white p-4">
+    <h3 className="text-xs font-bold uppercase tracking-widest">Mini gym before photos &amp; shopping edit</h3>
+    <p className="text-xs">Import the prepared JSON with the before-photo panel and verified Amazon finds. Save Blog Post to keep the changes; publishing is separate. The imported shopping edit takes precedence over connected products for this article only.</p>
+    <input aria-label="Mini gym media JSON" type="file" accept="application/json,.json" disabled={busy} onChange={(event) => { void importFile(event.target.files?.[0]); event.target.value = ''; }} />
+    {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+    <p className="text-xs" role="status">{busy ? 'Checking bundle…' : `Before panel: ${media.beforeImage ? 'ready' : 'not added'} · Verified finds: ${media.products?.length || 0}`}</p>
+    {media.beforeImage && <img src={media.beforeImage} alt="Before photos preview" className="h-auto max-w-xs" />}
+  </section>;
 }
 
 function Input({ label, value, onChange, type = 'text', required = false }: { label: string; value: string; onChange: (value: string) => void; type?: string; required?: boolean }) { return <label className="space-y-1 text-xs font-bold uppercase tracking-widest text-brand-black/60">{label}<input required={required} type={type} value={value} onChange={(e) => onChange(e.target.value)} className="w-full border border-brand-blush p-3 text-sm font-normal normal-case tracking-normal text-brand-black" /></label>; }

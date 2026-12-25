@@ -10,6 +10,7 @@ import { withAmazonAssociatesTag } from '@/lib/affiliate';
 import { fallbackLatestPosts } from '@/lib/homepage-fallback';
 import { isPublicBlogPost, publicBlogPostWhere } from '@/lib/blog-visibility';
 import { isAdminAuthenticated } from '@/lib/admin-auth';
+import { MINI_GYM_SLUG, MINI_GYM_SEO_TITLE, MINI_GYM_CONCEPT_ALT, splitMiniGymBody, verifiedMiniGymAmazonUrl } from '@/lib/mini-home-gym';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,11 +34,13 @@ export async function generateMetadata({
   const isDraftPreview = (await searchParams)?.preview === '1' && await isAdminAuthenticated();
   const post = process.env.DATABASE_URL ? await prisma.blogPost.findUnique({ where: { slug } }) : fallbackLatestPosts.find((item) => item.slug === slug);
   if (!post) return {};
-  const title = post.metaTitle || post.title;
+  const isMiniGym = slug === MINI_GYM_SLUG;
+  if (isMiniGym && !isPublicBlogPost(post) && !isDraftPreview) return { robots: { index: false, follow: false } };
+  const title = isMiniGym ? MINI_GYM_SEO_TITLE : post.metaTitle || post.title;
   const description = post.metaDescription || post.excerpt || undefined;
   const url = `https://www.shopthecuratedcart.com/blog/${post.slug}`;
   return {
-    title,
+    title: isMiniGym ? { absolute: title } : title,
     description,
     robots: isDraftPreview ? { index: false, follow: false } : undefined,
     alternates: { canonical: url },
@@ -46,7 +49,7 @@ export async function generateMetadata({
       description,
       url,
       type: 'article',
-      images: post.featuredImage ? [{ url: post.featuredImage, alt: post.title }] : undefined,
+      images: post.featuredImage ? [{ url: post.featuredImage, alt: isMiniGym ? MINI_GYM_CONCEPT_ALT : post.title }] : undefined,
     },
     twitter: { card: 'summary_large_image', title, description, images: post.featuredImage ? [post.featuredImage] : undefined },
   };
@@ -91,7 +94,10 @@ export default async function BlogPostPage({
       })
     : fallbackLatestPosts.filter((item) => item.slug !== slug).slice(0, 3);
 
-  const paragraphs = (post.content || post.excerpt || '')
+  const isMiniGym = slug === MINI_GYM_SLUG;
+  const articleBody = post.content || post.excerpt || '';
+  const miniGymBody = isMiniGym ? splitMiniGymBody(articleBody) : undefined;
+  const paragraphs = miniGymBody?.paragraphs || articleBody
     .split(/\n+/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
@@ -109,7 +115,7 @@ export default async function BlogPostPage({
       );
     });
   };
-  const hasProductStructuredCopy = paragraphs.some((paragraph) => Boolean(productMatch(paragraph)));
+  const hasProductStructuredCopy = !isMiniGym && paragraphs.some((paragraph) => Boolean(productMatch(paragraph)));
   const introCount = hasProductStructuredCopy ? 1 : 2;
   const intro = paragraphs.slice(0, introCount);
   const body = paragraphs.slice(introCount);
@@ -117,7 +123,7 @@ export default async function BlogPostPage({
     ? ['The Foundation', 'The Countertop Edit', 'Everyday Luxuries', 'Cookware Worth Displaying', 'The Finishing Touches']
     : ['Set the Mood', 'The Editor’s Picks', 'Everyday Upgrades', 'Worth a Closer Look', 'The Finishing Touches'];
   const consumedParagraphs = new Set<number>();
-  const highlights = body.flatMap((paragraph, index) => {
+  const highlights = (isMiniGym ? [] : body).flatMap((paragraph, index) => {
     if (consumedParagraphs.has(index)) return [];
     const product = productMatch(paragraph);
     if (!product) return [];
@@ -126,9 +132,17 @@ export default async function BlogPostPage({
     if (commentary) consumedParagraphs.add(index + 1);
     return [{ product, commentary }];
   });
-  const featureHighlights = (highlights.length > 0 ? highlights : products.map((product) => ({ product, commentary: undefined }))).slice(0, 5);
+  const featureHighlights = isMiniGym ? [] : (highlights.length > 0 ? highlights : products.map((product) => ({ product, commentary: undefined }))).slice(0, 5);
   const miniHighlights = highlights.slice(5);
   const remainingEditorialCopy = body.filter((_, index) => !consumedParagraphs.has(index));
+  const shopProducts = isMiniGym
+    ? (miniGymBody?.products ? miniGymBody.products.map((product) => ({ id: product.asin, name: product.name, href: product.href, imageUrl: product.imageData || null, description: product.description, categoryName: null })) : products.flatMap((product) => {
+        // Prefer the explicit SiteStripe link; never replace a verified tag with
+        // an unrelated environment tag. Skip placeholders and unverified URLs.
+        const href = verifiedMiniGymAmazonUrl(product.affiliateLink) || verifiedMiniGymAmazonUrl(product.amazonLink);
+        return href ? [{ ...product, href, description: undefined }] : [];
+      }))
+    : products.map((product) => ({ ...product, description: undefined, href: withAmazonAssociatesTag(product.affiliateLink || product.amazonLink) }));
   const articleUrl = `https://www.shopthecuratedcart.com/blog/${post.slug}`;
   const editorialHero = slug === 'neutral-luxury-kitchen-finds-2'
     ? '/neutral-luxury-kitchen-editorial-hero.webp'
@@ -169,17 +183,29 @@ export default async function BlogPostPage({
         <h1 className="mt-4 max-w-4xl text-4xl font-serif leading-[1.03] tracking-tighter md:text-7xl">{post.title}</h1>
         {post.excerpt && <p className="mt-6 max-w-2xl text-base leading-7 text-brand-black/65 md:text-lg">{post.excerpt}</p>}
       </header>
-      {editorialHero && (
+      {editorialHero && (isMiniGym ? (
+        <figure className="mx-auto mt-10 max-w-5xl px-4">
+          <ProductImage src={editorialHero} alt={MINI_GYM_CONCEPT_ALT} className="h-auto w-full object-contain bg-brand-cream" fetchPriority="high" />
+          <figcaption className="mt-3 text-center text-xs leading-5 text-brand-black/65">AI-generated makeover concept, not the finished space.</figcaption>
+        </figure>
+      ) : (
         <div className="mx-auto mt-10 aspect-[4/3] max-h-[440px] max-w-5xl overflow-hidden bg-brand-cream md:aspect-[16/7]">
           <ProductImage src={editorialHero} alt={`A curated neutral luxury kitchen featuring cookware, glass storage, utensils, and countertop finds`} className="h-full w-full object-cover" fetchPriority="high" />
         </div>
-      )}
+      ))}
       <div className="container mx-auto max-w-3xl px-5 py-12 md:py-16">
         <AffiliateDisclosureNotice className="mb-10" />
         <div className="editorial-intro">
           {intro.length > 0 ? intro.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>) : <p>{post.excerpt || post.metaDescription}</p>}
         </div>
       </div>
+
+      {isMiniGym && miniGymBody?.beforeImage && (
+        <figure className="mx-auto max-w-5xl px-4">
+          <ProductImage src={miniGymBody.beforeImage} alt="Two actual before photos of the upstairs Peloton corner and unused landing" className="h-auto w-full rounded-sm border border-brand-beige/60 object-contain" loading="lazy" />
+          <figcaption className="mt-3 text-center text-sm leading-6 text-brand-black/65">Before: my upstairs cycling corner and landing, photographed before the proposed makeover.</figcaption>
+        </figure>
+      )}
 
       {featureHighlights.map(({ product, commentary }, index) => {
         const reverse = index % 2 === 1;
@@ -228,19 +254,19 @@ export default async function BlogPostPage({
         </section>
       )}
 
-      {products.length > 0 && (
+      {shopProducts.length > 0 && (
         <section className="bg-white py-16 md:py-24">
           <div className="container mx-auto max-w-6xl px-4">
           <div className="mx-auto max-w-2xl text-center">
             <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-brand-gold">Everything in one place</span>
             <h2 className="mt-3 text-4xl font-serif md:text-5xl">Shop the Edit</h2>
-            <p className="mt-4 text-sm leading-6 text-brand-black/60">The complete collection from this guide, curated for easy browsing.</p>
+            <p className="mt-4 text-sm leading-6 text-brand-black/60">{isMiniGym ? 'Shop individual fitness and decor finds below. Concept-detail illustrations show style inspiration, not exact product photos; check the retailer for the actual item, price, color, and availability.' : 'The complete collection from this guide, curated for easy browsing.'}</p>
           </div>
-          <div className="mt-10 grid grid-cols-2 gap-3 md:grid-cols-5 md:gap-5">
-            {products.map((product) => (
+          <div className={isMiniGym ? 'mt-10 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 md:gap-5' : 'mt-10 grid grid-cols-2 gap-3 md:grid-cols-5 md:gap-5'}>
+            {shopProducts.map((product) => (
               <article key={product.id} className="luxury-card overflow-hidden">
-                <div className="aspect-square overflow-hidden bg-brand-cream"><ProductImage src={product.imageUrl} alt={product.name} className="h-full w-full object-contain p-3" loading="lazy" /></div>
-                <div className="p-4 md:p-5"><h3 className="font-serif text-base md:text-lg">{product.name}</h3><p className="mt-2 hidden text-sm text-brand-black/60 sm:block">{product.categoryName || 'Curated find'}</p><a href={withAmazonAssociatesTag(product.affiliateLink || product.amazonLink)} target="_blank" rel="sponsored noopener noreferrer" className="btn-primary mt-4 block px-2 py-3 text-center text-[9px] md:text-[10px]">Shop the Find</a></div>
+                {(!isMiniGym || product.imageUrl) && <div className="aspect-square overflow-hidden bg-brand-cream"><ProductImage src={product.imageUrl} alt={isMiniGym && product.imageUrl?.startsWith('data:image/') ? `Style inspiration for ${product.name}; see retailer for exact product` : product.name} className="h-full w-full object-contain p-3" loading="lazy" /></div>}
+                <div className="p-4 md:p-5"><h3 className="font-serif text-base md:text-lg">{product.name}</h3><p className={isMiniGym ? "mt-2 text-xs leading-5 text-brand-black/70" : "mt-2 hidden text-sm text-brand-black/60 sm:block"}>{isMiniGym && product.description ? product.description : product.categoryName || 'Curated find'}</p><a href={product.href} target="_blank" rel="sponsored noopener noreferrer" className="btn-primary mt-4 block px-2 py-3 text-center text-[9px] md:text-[10px]">{isMiniGym ? 'View on Amazon' : 'Shop the Find'}</a></div>
               </article>
             ))}
           </div>
