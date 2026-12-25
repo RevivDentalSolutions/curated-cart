@@ -1,3 +1,3 @@
 {
-  "buildCommand": "npm run vercel-build"
+  "buildCommand": "PRISMA_SKIP_MIGRATE_DEPLOY=true npm run vercel-build"
 }
